@@ -44,7 +44,7 @@ class SimpleKeyboardService : InputMethodService(), View.OnClickListener {
     private val handler = Handler(Looper.getMainLooper())
     private var deleteRunnable: Runnable? = null
 
-    // الصف الأول يحتوي على (السويتش، الأسهم، وزيادة/نقصان الطول)
+    // الصف الأول: السويتش، الأسهم، والتحكم بالحجم
     private val topRow = listOf(K("SWITCH"), K("◀"), K("▲"), K("▼"), K("▶"), K("➕"), K("➖"))
 
     private val arabicRows: List<List<K>> = listOf(
@@ -67,7 +67,7 @@ class SimpleKeyboardService : InputMethodService(), View.OnClickListener {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
-        adjustKeyboardHeight() // ضبط الطول عند فتح الكيبورد
+        adjustKeyboardHeight()
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -219,10 +219,10 @@ class SimpleKeyboardService : InputMethodService(), View.OnClickListener {
         deleteRunnable = object : Runnable {
             override fun run() {
                 handleSingleDelete()
-                handler.postDelayed(this, 60) // سرعة الحذف (60 مللي ثانية)
+                handler.postDelayed(this, 60) // سرعة الحذف
             }
         }
-        handler.postDelayed(deleteRunnable!!, 400) // تأخير قبل بدء التكرار لتجنب الحذف المزدوج
+        handler.postDelayed(deleteRunnable!!, 400) // تأخير قبل التكرار
     }
 
     private fun stopDeleting() {
@@ -241,7 +241,6 @@ class SimpleKeyboardService : InputMethodService(), View.OnClickListener {
     private fun adjustKeyboardHeight() {
         val params = window?.window?.attributes ?: return
         if (isFloating) return
-        // الارتفاع الأساسي هو 35% من الشاشة، ويتم ضربه في معامل التكبير/التصغير
         val height = (resources.displayMetrics.heightPixels * 0.35f * keyboardHeightScale).toInt()
         params.height = height
         window?.window?.attributes = params
@@ -328,7 +327,7 @@ class SimpleKeyboardService : InputMethodService(), View.OnClickListener {
             return
         }
 
-        // التعامل مع أسهم التنقل الأربعة
+        // التعامل مع أسهم التنقل
         if (key.display == "◀" || key.display == "▶" || key.display == "▲" || key.display == "▼") {
             val ic = currentInputConnection
             val keyCode = when(key.display) {
@@ -374,8 +373,13 @@ class SimpleKeyboardService : InputMethodService(), View.OnClickListener {
             }
             "SPACE" -> { commit(" "); resetCtrl() }
             "ENTER" -> {
-                if (isCtrl) { sendCtrlKey(KeyEvent.KEYCODE_ENTER); resetCtrl() }
-                else handleEnter()
+                if (isCtrl) { 
+                    sendCtrlKey(KeyEvent.KEYCODE_ENTER); resetCtrl() 
+                } else {
+                    // ميزة الانتقال للسطر التالي
+                    currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
+                    currentInputConnection?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
+                }
             }
             else -> {
                 if (isCtrl) {
@@ -439,19 +443,12 @@ class SimpleKeyboardService : InputMethodService(), View.OnClickListener {
         ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0, meta))
     }
 
-    private fun handleEnter() {
-        val ic = currentInputConnection ?: return
-        val action = currentInputEditorInfo?.imeOptions?.and(EditorInfo.IME_MASK_ACTION) ?: 0
-        if (action != 0 && action != EditorInfo.IME_ACTION_NONE) ic.performEditorAction(action)
-        else ic.commitText("\n", 1)
-    }
-
     private fun commit(text: String) = currentInputConnection?.commitText(text, 1) ?: Unit
     private fun resetCtrl() { if (isCtrl) { isCtrl = false; refresh() } }
     
     private fun refresh() { 
         setInputView(onCreateInputView()) 
-        adjustKeyboardHeight() // تحديث الطول بعد التعديل
+        adjustKeyboardHeight() 
     }
 
     private var initialX = 0
